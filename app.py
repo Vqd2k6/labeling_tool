@@ -289,7 +289,7 @@ def extract_frames():
         if frame_id % frame_step == 0:
             # Tạo tên file theo chuẩn: [Ten_Duong]_[Ngay]_[Gio]_[Anh_Sang]_[Thoi_Tiet]_f[Frame].jpg
             # Định dạng Frame 4 chữ số
-            filename = f"{street_name}_{date_str}_{time_str}_{lighting}_{weather}_f{frame_id:04d}.jpg"
+            filename = f"{street_name}_{date_str}_{time_str}_{lighting}_{weather}_f{frame_id:06d}.jpg"
             out_file_path = os.path.join(output_dir, filename)
             
             cv2.imwrite(out_file_path, frame)
