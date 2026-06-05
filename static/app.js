@@ -339,13 +339,6 @@ async function loadImage(index) {
     // Tăng session ID để đánh dấu phiên tải mới nhất, bỏ qua các phản hồi cũ hơn
     const sessionId = ++state.loadSessionId;
     
-    // Lưu âm thầm ảnh hiện tại trước khi chuyển (không dùng await để tránh nghẽn UI)
-    if (state.currentImageIndex !== -1 && state.images[state.currentImageIndex]) {
-        const prevImgPath = state.images[state.currentImageIndex].abs_path;
-        const prevAnns = JSON.parse(JSON.stringify(state.annotations)); // Sao chép sâu annotations hiện tại
-        saveAnnotationsSilent(prevImgPath, prevAnns);
-    }
-
     state.currentImageIndex = index;
     const imgData = state.images[index];
     state.currentImageAbsPath = imgData.abs_path;
@@ -715,22 +708,7 @@ async function saveAnnotations() {
     }
 }
 
-// Silent save when switching images
-async function saveAnnotationsSilent(imagePath, annotations) {
-    if (!imagePath) return;
-    try {
-        await fetch('/api/save_annotations', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({
-                image_path: imagePath,
-                annotations: annotations
-            })
-        });
-    } catch (err) {
-        console.error("Auto-save failed:", err);
-    }
-}
+
 
 async function cropSelected() {
     if (state.selectedAnnIndex === -1) {
