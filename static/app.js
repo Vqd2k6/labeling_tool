@@ -33,7 +33,8 @@ let state = {
         '#d946ef', // Xe_11: Magenta/Fuchsia
         '#ec4899', // Xe_12: Hồng phấn
         '#f43f5e', // Xe_13: Hồng đào/Rose
-        '#a855f7'  // Xe_14: Tím/Purple
+        '#a855f7', // Xe_14: Tím/Purple
+        '#6b7280'  // Xe_15: Xám/Gray (Chưa xác định)
     ],
     
     // Explorer state for file browsing modal

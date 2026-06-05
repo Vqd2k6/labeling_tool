@@ -29,7 +29,8 @@ CLASSES = [
     {"id": 10, "name": "Xe_11", "label": "Xe đầu kéo 40 feet"},
     {"id": 11, "name": "Xe_12", "label": "Xe kéo"},
     {"id": 12, "name": "Xe_13", "label": "Xe máy/Xe điện"},
-    {"id": 13, "name": "Xe_14", "label": "Xe đạp"}
+    {"id": 13, "name": "Xe_14", "label": "Xe đạp"},
+    {"id": 14, "name": "Xe_15", "label": "Phương tiện chưa xác định"}
 ]
 
 @app.route('/')
