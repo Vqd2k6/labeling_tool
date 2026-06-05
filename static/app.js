@@ -314,9 +314,14 @@ function renderFileList() {
     
     state.images.forEach((img, idx) => {
         const item = document.createElement('li');
-        item.className = idx === state.currentImageIndex ? 'active' : '';
-        item.textContent = img.name;
+        let classes = [];
+        if (idx === state.currentImageIndex) classes.push('active');
+        if (img.has_label) classes.push('labeled');
+        item.className = classes.join(' ');
         item.title = img.abs_path;
+        
+        // Wrap filename in span to prevent ellipsis from hiding checkmark icon
+        item.innerHTML = `<span class="file-name">${img.name}</span>`;
         
         item.addEventListener('click', () => {
             loadImage(idx);
@@ -677,6 +682,9 @@ async function saveAnnotations() {
             const items = els.fileList.querySelectorAll('li');
             if (items[state.currentImageIndex]) {
                 items[state.currentImageIndex].classList.add('labeled');
+            }
+            if (state.images[state.currentImageIndex]) {
+                state.images[state.currentImageIndex].has_label = true;
             }
             
             // Show brief notification

@@ -144,10 +144,20 @@ def list_images():
             if file.lower().endswith(supported_extensions):
                 abs_path = os.path.join(root, file)
                 rel_path = os.path.relpath(abs_path, target_dir)
+                # Kiểm tra xem ảnh đã được đánh nhãn chưa (file txt tương ứng tồn tại)
+                base_no_ext, _ = os.path.splitext(abs_path)
+                txt_path_same = base_no_ext + ".txt"
+                txt_path_parallel = None
+                if '/images/' in abs_path:
+                    txt_path_parallel = abs_path.replace('/images/', '/labels/').rsplit('.', 1)[0] + ".txt"
+                
+                has_label = os.path.exists(txt_path_same) or (txt_path_parallel is not None and os.path.exists(txt_path_parallel))
+                
                 images.append({
                     "name": file,
                     "rel_path": rel_path,
-                    "abs_path": abs_path
+                    "abs_path": abs_path,
+                    "has_label": has_label
                 })
                 
     images.sort(key=lambda x: x["name"])
