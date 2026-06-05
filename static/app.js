@@ -9,6 +9,7 @@ let state = {
     annotations: [], // [{class_id, x_center, y_center, width, height}]
     selectedAnnIndex: -1,
     isXPressed: false, // Trạng thái nhấn giữ phím X để ẩn nhãn tên
+    loadSessionId: 0,  // Phiên tải để chống chồng lấn request (race condition)
     
     // Canvas interaction state
     isDrawing: false,
@@ -335,10 +336,14 @@ function renderFileList() {
 async function loadImage(index) {
     if (index < 0 || index >= state.images.length) return;
     
-    // Auto-save previous image annotations if there are changes (optional, but let's require explicit save to prevent user mistakes, or we can auto-save. Let's show a small indicator or auto-save on next).
-    // For smoother experience, we will auto-save current annotations before shifting.
-    if (state.currentImageIndex !== -1 && state.annotations.length > 0) {
-        await saveAnnotationsSilent();
+    // Tăng session ID để đánh dấu phiên tải mới nhất, bỏ qua các phản hồi cũ hơn
+    const sessionId = ++state.loadSessionId;
+    
+    // Lưu âm thầm ảnh hiện tại trước khi chuyển (không dùng await để tránh nghẽn UI)
+    if (state.currentImageIndex !== -1 && state.images[state.currentImageIndex]) {
+        const prevImgPath = state.images[state.currentImageIndex].abs_path;
+        const prevAnns = JSON.parse(JSON.stringify(state.annotations)); // Sao chép sâu annotations hiện tại
+        saveAnnotationsSilent(prevImgPath, prevAnns);
     }
 
     state.currentImageIndex = index;
@@ -366,10 +371,16 @@ async function loadImage(index) {
     const img = new Image();
     img.src = `/api/get_image?path=${encodeURIComponent(imgData.abs_path)}`;
     img.onload = async () => {
+        // Nếu đã có lượt click mới hơn thì dừng render phiên cũ
+        if (sessionId !== state.loadSessionId) return;
+        
         state.currentImage = img;
         
         // Fetch annotations
         await fetchAnnotations(imgData.abs_path);
+        
+        // Kiểm tra lại một lần nữa sau khi fetch annotations xong
+        if (sessionId !== state.loadSessionId) return;
         
         resizeCanvasAndDraw();
         els.canvasLoader.classList.add('hidden');
@@ -705,15 +716,15 @@ async function saveAnnotations() {
 }
 
 // Silent save when switching images
-async function saveAnnotationsSilent() {
-    const imgData = state.images[state.currentImageIndex];
+async function saveAnnotationsSilent(imagePath, annotations) {
+    if (!imagePath) return;
     try {
         await fetch('/api/save_annotations', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({
-                image_path: imgData.abs_path,
-                annotations: state.annotations
+                image_path: imagePath,
+                annotations: annotations
             })
         });
     } catch (err) {
