@@ -8,7 +8,7 @@ let state = {
     currentImageAbsPath: '',
     annotations: [], // [{class_id, x_center, y_center, width, height}]
     selectedAnnIndex: -1,
-    isAPressed: false, // Trạng thái nhấn giữ phím A để ẩn nhãn tên
+    isXPressed: false, // Trạng thái nhấn giữ phím X để ẩn nhãn tên
     
     // Canvas interaction state
     isDrawing: false,
@@ -559,7 +559,7 @@ function draw() {
             ctx.fillRect(x, y, w, h);
         }
         
-        if (!state.isAPressed) {
+        if (!state.isXPressed) {
             // Label Text background
             const className = state.classes.find(c => c.id === ann.class_id)?.name || `Cls_${ann.class_id}`;
             ctx.fillStyle = color;
@@ -942,19 +942,18 @@ function setupShortcuts() {
             }
         }
         
-        if (key === 'a') {
-            if (!state.isAPressed) {
-                state.isAPressed = true;
+        if (key === 'x') {
+            if (!state.isXPressed) {
+                state.isXPressed = true;
                 draw();
-                // Chỉ lùi ảnh khi nhấn lần đầu (không repeat)
-                if (!e.repeat && state.currentImageIndex > 0) {
-                    loadImage(state.currentImageIndex - 1);
-                }
             }
             return;
         }
         
         switch (key) {
+            case 'a': // Phím A: Lùi ảnh
+                if (state.currentImageIndex > 0) loadImage(state.currentImageIndex - 1);
+                break;
             case 'd': // Phím D: Tiến ảnh
                 if (state.currentImageIndex < state.images.length - 1) loadImage(state.currentImageIndex + 1);
                 break;
@@ -978,8 +977,8 @@ function setupShortcuts() {
             return;
         }
         const key = e.key.toLowerCase();
-        if (key === 'a') {
-            state.isAPressed = false;
+        if (key === 'x') {
+            state.isXPressed = false;
             draw();
         }
     });
