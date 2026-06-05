@@ -290,6 +290,7 @@ async function scanDirectory(directory) {
         state.images = data.images;
         
         renderFileList();
+        loadMetadataStats();
         
         if (state.images.length > 0) {
             loadImage(0);
@@ -353,7 +354,7 @@ async function loadImage(index) {
     els.canvasLoader.classList.remove('hidden');
     
     // Fetch image metadata to display viewpoints/direction
-    fetchImageMetadata(imgData.name);
+    fetchImageMetadata(imgData.abs_path);
     
     // Load image elements
     const img = new Image();
@@ -1126,12 +1127,12 @@ function confirmExplorerSelection() {
     closeExplorer();
 }
 
-async function fetchImageMetadata(filename) {
+async function fetchImageMetadata(imagePath) {
     try {
         const response = await fetch('/api/image_metadata', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ filename })
+            body: JSON.stringify({ image_path: imagePath })
         });
         const data = await response.json();
         if (data.metadata) {
@@ -1164,7 +1165,8 @@ async function fetchImageMetadata(filename) {
 
 async function loadMetadataStats() {
     try {
-        const response = await fetch('/api/metadata_stats');
+        const currentDir = els.dirInput.value ? els.dirInput.value.trim() : '';
+        const response = await fetch(`/api/metadata_stats?directory=${encodeURIComponent(currentDir)}`);
         const stats = await response.json();
         
         if (stats.error) {

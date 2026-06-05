@@ -300,8 +300,8 @@ def extract_frames():
         
     cap.release()
     
-    # Cập nhật thông tin vào metadata.csv ở thư mục store
-    metadata_csv_path = os.path.join(STORE_DIR, "metadata.csv")
+    # Cập nhật thông tin vào metadata.csv ở thư mục chứa ảnh trích xuất luôn
+    metadata_csv_path = os.path.join(output_dir, "metadata.csv")
     write_header = not os.path.exists(metadata_csv_path)
     
     try:
@@ -373,7 +373,10 @@ def crop_image():
 # API Lấy thống kê metadata để kiểm tra góc nhìn (tracking_direction)
 @app.route('/api/metadata_stats', methods=['GET'])
 def get_metadata_stats():
-    metadata_csv_path = os.path.join(STORE_DIR, "metadata.csv")
+    target_dir = request.args.get('directory', '')
+    if not target_dir or not os.path.exists(target_dir):
+        target_dir = STORE_DIR
+    metadata_csv_path = os.path.join(target_dir, "metadata.csv")
     stats = {
         "total_images": 0,
         "directions": {d: 0 for d in ["D", "T", "N", "B", "DB", "DN", "TN", "TB"]},
@@ -420,12 +423,19 @@ def get_metadata_stats():
 @app.route('/api/image_metadata', methods=['POST'])
 def get_image_metadata():
     data = request.json or {}
+    image_path = data.get('image_path', '')
     filename = data.get('filename', '')
-    if not filename:
-        return jsonify({"error": "Thiếu tên file"}), 400
+    
+    if not image_path and not filename:
+        return jsonify({"error": "Thiếu đường dẫn ảnh hoặc tên file"}), 400
+        
+    if image_path:
+        filename = os.path.basename(image_path)
+        metadata_csv_path = os.path.join(os.path.dirname(image_path), "metadata.csv")
+    else:
+        metadata_csv_path = os.path.join(STORE_DIR, "metadata.csv")
         
     file_id = os.path.splitext(filename)[0]
-    metadata_csv_path = os.path.join(STORE_DIR, "metadata.csv")
     
     if os.path.exists(metadata_csv_path):
         try:
