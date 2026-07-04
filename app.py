@@ -1,7 +1,45 @@
 import os
+import torch
+from ultralytics import YOLO
 import cv2
 import json
 from flask import Flask, request, jsonify, render_template, send_from_directory
+# Register safe globals for loading YOLO weights on PyTorch 2.6+
+try:
+    from ultralytics.nn.tasks import DetectionModel
+    from torch.nn.modules.container import Sequential
+    torch.serialization.add_safe_globals([DetectionModel, Sequential])
+except Exception:
+    pass
+
+# -----------------------------------------------------------------
+# Patch torch.load to ensure weights_only=False (required for newer PyTorch
+# where the default is True). This patch is safe because the checkpoint is
+# from a trusted source (our own model file). It only modifies the behavior
+# of torch.load for this process.
+_original_torch_load = torch.load
+
+def _patched_torch_load(*args, **kwargs):
+    """Force ``weights_only=False`` for all ``torch.load`` calls.
+    If the caller explicitly provides ``weights_only`` we respect it.
+    """
+    if "weights_only" not in kwargs:
+        kwargs["weights_only"] = False
+    return _original_torch_load(*args, **kwargs)
+
+torch.load = _patched_torch_load
+# -----------------------------------------------------------------
+
+# Register additional safe globals for all classes in ultralytics.nn.modules.block
+try:
+    import ultralytics.nn.modules.block as _ultra_block
+    _block_classes = [getattr(_ultra_block, name) for name in dir(_ultra_block)
+                     if not name.startswith("_") and isinstance(getattr(_ultra_block, name), type)]
+    if _block_classes:
+        torch.serialization.add_safe_globals(_block_classes)
+except Exception:
+    pass
+# -----------------------------------------------------------------
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
 
@@ -250,6 +288,42 @@ def save_annotations():
     except Exception as e:
         return jsonify({"error": f"Lỗi lưu nhãn: {str(e)}"}), 500
 
+# API chạy mô hình YOLO trên ảnh hiện tại
+@app.route('/api/run_model', methods=['POST'])
+def run_model():
+    data = request.json or {}
+    img_path = data.get('image_path', '')
+    if not img_path or not os.path.exists(img_path):
+        return jsonify({"error": "Đường dẫn ảnh không hợp lệ"}), 400
+    # Lazy load model, cache on app object
+    if not hasattr(app, '_model'):
+        # Load YOLO model with safe globals registered above
+        app._model = YOLO(os.path.join(BASE_DIR, "best.pt"))
+    model = app._model
+    # Read optional thresholds from request (default 0.25 confidence, 0.45 iou)
+    conf_thr = data.get('conf', 0.25)
+    iou_thr = data.get('iou', 0.45)
+    try:
+        results = model(img_path, imgsz=640, conf=conf_thr, iou=iou_thr, save=False)
+        annotations = []
+        for r in results:
+            if r.boxes is None or len(r.boxes) == 0:
+                continue
+            boxes_xywhn = r.boxes.xywhn.cpu().numpy()
+            classes = r.boxes.cls.cpu().numpy()
+            for box, cls_id in zip(boxes_xywhn, classes):
+                x_center, y_center, w, h = box
+                ann = {
+                    "class_id": int(cls_id),
+                    "x_center": float(x_center),
+                    "y_center": float(y_center),
+                    "width":    float(w),
+                    "height":   float(h)
+                }
+                annotations.append(ann)
+        return jsonify({"annotations": annotations})
+    except Exception as e:
+        return jsonify({"error": f"Lỗi chạy mô hình: {str(e)}"}), 500
 # API trích xuất frame từ video
 @app.route('/api/extract_frames', methods=['POST'])
 def extract_frames():

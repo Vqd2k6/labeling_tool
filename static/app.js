@@ -8,6 +8,7 @@ let state = {
     currentImageAbsPath: '',
     annotations: [], // [{class_id, x_center, y_center, width, height}]
     selectedAnnIndex: -1,
+    enableBBoxSelect: false, // Trạng thái bật/tắt chế độ chọn BBox để tránh gán nhãn nhầm khi chồng lấn
     isXPressed: false, // Trạng thái nhấn giữ phím X để ẩn nhãn tên
     loadSessionId: 0,  // Phiên tải để chống chồng lấn request (race condition)
     
@@ -70,6 +71,10 @@ const els = {
     clearAllBtn: document.getElementById('clear-all-btn'),
     saveAnnotationBtn: document.getElementById('save-annotation-btn'),
     cropSelectedBtn: document.getElementById('crop-selected-btn'),
+    btnToggleBBox: document.getElementById('btn-toggle-bbox'),
+    
+    // New: Run model button
+    runModelBtn: document.getElementById('btn-run-model'),
     
     // Extractor elements
     videoSelect: document.getElementById('video-select'),
@@ -271,6 +276,23 @@ function selectClass(classId) {
     renderClassSelector();
 }
 
+function toggleBBoxSelectMode() {
+    state.enableBBoxSelect = !state.enableBBoxSelect;
+    updateBBoxToggleUI();
+}
+
+function updateBBoxToggleUI() {
+    if (state.enableBBoxSelect) {
+        els.btnToggleBBox.textContent = '🎯 Chọn BBox: BẬT';
+        els.btnToggleBBox.classList.remove('btn-secondary');
+        els.btnToggleBBox.classList.add('btn-primary');
+    } else {
+        els.btnToggleBBox.textContent = '🎯 Chọn BBox: TẮT';
+        els.btnToggleBBox.classList.remove('btn-primary');
+        els.btnToggleBBox.classList.add('btn-secondary');
+    }
+}
+
 // --- SCAN DIRECTORY & IMAGES ---
 async function scanDirectory(directory) {
     els.canvasLoader.classList.remove('hidden');
@@ -409,7 +431,7 @@ function setupCanvas() {
         
         // Check if user clicked an existing box to select it
         const clickedIndex = getBBoxAtPos(state.startX, state.startY);
-        if (clickedIndex !== -1 && !e.shiftKey) {
+        if (state.enableBBoxSelect && clickedIndex !== -1 && !e.shiftKey) {
             // Select existing BBox
             state.selectedAnnIndex = clickedIndex;
             renderBBoxList();
@@ -708,7 +730,33 @@ async function saveAnnotations() {
     }
 }
 
-
+async function runModelOnCurrentImage() {
+    if (state.currentImageIndex === -1) return;
+    const imgData = state.images[state.currentImageIndex];
+    
+    els.canvasLoader.classList.remove('hidden');
+    try {
+        const response = await fetch('/api/run_model', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ image_path: imgData.abs_path })
+        });
+        
+        const data = await response.json();
+        if (response.ok) {
+            state.annotations = data.annotations || [];
+            state.selectedAnnIndex = -1;
+            renderBBoxList();
+            draw();
+        } else {
+            alert(data.error || "Lỗi chạy mô hình");
+        }
+    } catch (err) {
+        console.error("Lỗi khi gọi mô hình:", err);
+    } finally {
+        els.canvasLoader.classList.add('hidden');
+    }
+}
 
 async function cropSelected() {
     if (state.selectedAnnIndex === -1) {
@@ -901,6 +949,9 @@ function setupEventListeners() {
         if (state.currentImageIndex < state.images.length - 1) loadImage(state.currentImageIndex + 1);
     });
     
+    // New: Run model button click
+    els.runModelBtn.addEventListener('click', runModelOnCurrentImage);
+    
     els.clearAllBtn.addEventListener('click', () => {
         if (confirm("Bạn có chắc chắn muốn xóa toàn bộ BBox của ảnh hiện tại?")) {
             state.annotations = [];
@@ -913,7 +964,7 @@ function setupEventListeners() {
     els.saveAnnotationBtn.addEventListener('click', saveAnnotations);
     
     els.cropSelectedBtn.addEventListener('click', cropSelected);
-    
+    els.btnToggleBBox.addEventListener('click', toggleBBoxSelectMode);
     els.startExtractBtn.addEventListener('click', startFrameExtraction);
     els.refreshStatsBtn.addEventListener('click', loadMetadataStats);
 }
@@ -959,6 +1010,12 @@ function setupShortcuts() {
                 break;
             case 'c': // Phím C: Cắt ảnh
                 cropSelected();
+                break;
+            case 'q': // Phím Q: Bật/Tắt Chọn BBox
+                toggleBBoxSelectMode();
+                break;
+            case 'r': // Phím R: Chạy mô hình
+                runModelOnCurrentImage();
                 break;
             case 'delete':
             case 'backspace': // Xóa bbox được chọn
