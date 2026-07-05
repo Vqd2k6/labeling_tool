@@ -736,10 +736,16 @@ async function runModelOnCurrentImage() {
     
     els.canvasLoader.classList.remove('hidden');
     try {
+        const confInput = document.getElementById('conf-threshold');
+        const confVal = confInput ? parseFloat(confInput.value) : 0.25;
+
         const response = await fetch('/api/run_model', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ image_path: imgData.abs_path })
+            body: JSON.stringify({ 
+                image_path: imgData.abs_path,
+                conf: confVal
+            })
         });
         
         const data = await response.json();

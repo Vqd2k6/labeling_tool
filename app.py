@@ -298,7 +298,7 @@ def run_model():
     # Lazy load model, cache on app object
     if not hasattr(app, '_model'):
         # Load YOLO model with safe globals registered above
-        app._model = YOLO(os.path.join(BASE_DIR, "best.pt"))
+        app._model = YOLO(os.path.join(BASE_DIR, "best_sv.pt"))
     model = app._model
     # Read optional thresholds from request (default 0.25 confidence, 0.45 iou)
     conf_thr = data.get('conf', 0.25)
