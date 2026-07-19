@@ -9,7 +9,7 @@ let state = {
     annotations: [], // [{class_id, x_center, y_center, width, height}]
     selectedAnnIndex: -1,
     enableBBoxSelect: false, // Trạng thái bật/tắt chế độ chọn BBox để tránh gán nhãn nhầm khi chồng lấn
-    isXPressed: false, // Trạng thái nhấn giữ phím X để ẩn nhãn tên
+    isXPressed: false, // Trạng thái ẩn nhãn tên khi nhấn phím X (bật/tắt)
     loadSessionId: 0,  // Phiên tải để chống chồng lấn request (race condition)
     
     // Canvas interaction state
@@ -997,10 +997,9 @@ function setupShortcuts() {
         }
         
         if (key === 'x') {
-            if (!state.isXPressed) {
-                state.isXPressed = true;
-                draw();
-            }
+            if (e.repeat) return;
+            state.isXPressed = !state.isXPressed;
+            draw();
             return;
         }
         
@@ -1029,17 +1028,6 @@ function setupShortcuts() {
                     deleteBBox(state.selectedAnnIndex);
                 }
                 break;
-        }
-    });
-
-    document.addEventListener('keyup', (e) => {
-        if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT') {
-            return;
-        }
-        const key = e.key.toLowerCase();
-        if (key === 'x') {
-            state.isXPressed = false;
-            draw();
         }
     });
 }

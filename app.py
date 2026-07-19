@@ -276,9 +276,9 @@ def save_annotations():
     
     # Nếu ảnh nằm trong cấu trúc /images/, tự động tạo file lưu trong /labels/ nếu muốn đồng bộ YOLO
     if '/images/' in img_path:
-        label_dir = os.path.dirname(img_path).replace('/images/', '/labels/')
+        txt_path = img_path.replace('/images/', '/labels/').rsplit('.', 1)[0] + ".txt"
+        label_dir = os.path.dirname(txt_path)
         os.makedirs(label_dir, exist_ok=True)
-        txt_path = os.path.join(label_dir, os.path.basename(base_no_ext) + ".txt")
         
     try:
         with open(txt_path, 'w', encoding='utf-8') as f:
@@ -298,7 +298,7 @@ def run_model():
     # Lazy load model, cache on app object
     if not hasattr(app, '_model'):
         # Load YOLO model with safe globals registered above
-        app._model = YOLO(os.path.join(BASE_DIR, "best_sv.pt"))
+        app._model = YOLO(os.path.join(BASE_DIR, "best_v3.pt"))
     model = app._model
     # Read optional thresholds from request (default 0.25 confidence, 0.45 iou)
     conf_thr = data.get('conf', 0.25)
