@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>S-Labeling | Công cụ Xử lý và Gán nhãn Video/Ảnh Bảo mật Cục bộ</title>
+    <!-- Modern Google Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css?v=2">
+</head>
+<body>
+    <div id="app" class="app-container">
+        <!-- Top Navigation / Header -->
+        <header class="app-header">
+            <div class="brand">
+                <span class="logo-icon">🛡️</span>
+                <div class="brand-text">
+                    <h1>S-Labeling</h1>
+                    <p class="subtitle">Secure Local Video Frame Extractor & YOLO Annotator</p>
+                </div>
+            </div>
+            <nav class="nav-tabs">
+                <button class="tab-btn active" data-tab="labeling-tab">✏️ Gán nhãn & Cắt ảnh</button>
+                <button class="tab-btn" data-tab="extractor-tab">📹 Trích xuất Frame Video</button>
+            </nav>
+        </header>
+
+        <!-- Main Content Area -->
+        <main class="app-content">
+            
+            <!-- TAB 1: LABELING AND CROPPING -->
+            <section id="labeling-tab" class="tab-content active">
+                <div class="workspace-layout">
+                    <!-- Left Sidebar: Folders and files -->
+                    <aside class="sidebar card">
+                        <div class="sidebar-header">
+                            <h3>Thư mục dữ liệu</h3>
+                            <button id="refresh-files-btn" class="icon-btn" title="Làm mới danh sách">🔄</button>
+                        </div>
+                        <div class="form-group search-box" style="flex-direction: column; gap: 8px;">
+                            <label for="dir-select" style="font-size: 12px; font-weight: 600; color: var(--text-muted);">Chọn thư mục ảnh</label>
+                            <div style="display: flex; gap: 8px; width: 100%; align-items: center;">
+                                <select id="dir-select" style="flex: 1; min-width: 0; background-color: var(--bg-base); border: 1px solid var(--border-color); color: var(--text-main); padding: 8px 12px; border-radius: var(--radius-md); font-size: 13px; outline: none;">
+                                    <option value="">-- Tải danh sách... --</option>
+                                </select>
+                                <button id="btn-browse-dir" class="btn btn-secondary" title="Duyệt máy tính để chọn thư mục" style="padding: 8px 12px; font-size: 12px; white-space: nowrap; flex-shrink: 0;">📂 Duyệt</button>
+                            </div>
+                            <input type="text" id="dir-input" placeholder="Nhập đường dẫn thủ công..." style="display: none; width: 100%; background-color: var(--bg-base); border: 1px solid var(--border-color); color: var(--text-main); padding: 8px 12px; border-radius: var(--radius-md); font-size: 13px; outline: none; margin-top: 4px;">
+                            <button id="scan-dir-btn" class="btn btn-primary" style="width: 100%;">Quét thư mục</button>
+                        </div>
+                        <div class="file-list-container">
+                            <ul id="file-list" class="file-list">
+                                <li class="empty-state">Chưa quét thư mục chứa ảnh</li>
+                            </ul>
+                        </div>
+                    </aside>
+
+                    <!-- Center Area: Interactive Canvas -->
+                    <div class="canvas-area">
+                        <div class="canvas-header card">
+                            <div class="current-file-info" style="display: flex; flex-direction: column;">
+                                <div>
+                                    <span class="file-label">Đang mở:</span>
+                                    <span id="current-image-name" class="file-value">Chưa có ảnh nào được chọn</span>
+                                </div>
+                                <div id="current-image-meta" class="file-meta-badges" style="display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap;"></div>
+                            </div>
+                            <div class="canvas-toolbar">
+                                <button id="btn-prev" class="btn btn-secondary" title="Phím tắt: A">⬅️ Ảnh trước</button>
+                                <button id="btn-toggle-bbox" class="btn btn-secondary" title="Bật/Tắt chế độ click chọn BBox (Phím tắt: Q)">🎯 Chọn BBox: TẮT</button>
+                                <button id="btn-run-model" class="btn btn-primary" title="Phím tắt: R">🚀 Chạy mô hình (R)</button>
+                                <input id="conf-threshold" type="number" min="0" max="1" step="0.01" value="0.25" title="Ngưỡng tin cậy" class="conf-input" style="margin-left:8px;width:70px;"/>
+                                <button id="btn-next" class="btn btn-secondary" title="Phím tắt: D">Tiếp theo ➡️</button>
+                            </div>
+                        </div>
+
+                        <div class="canvas-container-wrapper card">
+                            <div id="canvas-container" class="canvas-container">
+                                <canvas id="label-canvas"></canvas>
+                                <div id="canvas-loader" class="loader-overlay hidden">
+                                    <div class="spinner"></div>
+                                    <p>Đang tải ảnh...</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="canvas-footer card">
+                            <div class="shortcuts-guide">
+                                <strong>Phím tắt nhanh:</strong>
+                                <span><kbd>A</kbd> / <kbd>D</kbd>: Trước/Sau</span>
+                                <span><kbd>S</kbd>: Lưu nhãn</span>
+                                <span><kbd>C</kbd>: Cắt ảnh</span>
+                                <span><kbd>Q</kbd>: Chọn BBox</span>
+                                <span><kbd>X</kbd>: Ẩn/Hiện nhãn</span>
+                                <span><kbd>Del</kbd>: Xóa BBox</span>
+                                <span><kbd>1</kbd>-<kbd>0</kbd>: Class 1-10</span>
+                                <span><kbd>M</kbd>: Xe máy (13)</span>
+                                <span><kbd>N</kbd>: Xe đạp (14)</span>
+                                <span><kbd>B</kbd>: Container (11)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right Sidebar: Label Settings & BBox list -->
+                    <aside class="control-panel card">
+                        <div class="panel-section">
+                            <h3>Lớp phương tiện</h3>
+                            <div id="class-selector-list" class="class-selector-list">
+                                <!-- Chèn danh sách class qua JS -->
+                            </div>
+                        </div>
+
+                        <div class="panel-section">
+                            <div class="section-title-row">
+                                <h3>Hộp đã vẽ</h3>
+                                <button id="clear-all-btn" class="btn btn-danger btn-sm">Xóa hết</button>
+                            </div>
+                            <div class="bbox-list-container">
+                                <ul id="bbox-list" class="bbox-list">
+                                    <li class="empty-state">Chưa có BBox nào được vẽ</li>
+                                </ul>
+                            </div>
+                        </div>
+
+                        <div class="panel-section actions-section">
+                            <button id="save-annotation-btn" class="btn btn-success btn-large">💾 Lưu nhãn YOLO (S)</button>
+                            <button id="crop-selected-btn" class="btn btn-accent btn-large">✂️ Cắt phân vùng (C)</button>
+                        </div>
+                    </aside>
+                </div>
+            </section>
+
+            <!-- TAB 2: FRAME EXTRACTOR -->
+            <section id="extractor-tab" class="tab-content">
+                <div class="extractor-layout card">
+                    <div class="extractor-form">
+                        <h2>📹 Trích xuất Frame từ Video</h2>
+                        <p class="section-desc">Trích xuất nhanh các khung hình từ video gốc, đặt tên tệp chuẩn xác theo quy tắc dự án và tự động cập nhật metadata.</p>
+                        
+                        <div class="form-grid">
+                            <div class="form-group full-width">
+                                <label for="video-select">Chọn video có sẵn trong store/</label>
+                                <div style="display: flex; gap: 8px; width: 100%; align-items: center;">
+                                    <select id="video-select" style="flex: 1; min-width: 0; background-color: var(--bg-base); border: 1px solid var(--border-color); color: var(--text-main); padding: 10px 14px; border-radius: var(--radius-md); font-size: 13px; outline: none;">
+                                        <option value="">-- Tải danh sách... --</option>
+                                    </select>
+                                    <button id="btn-browse-video" class="btn btn-secondary" title="Duyệt máy tính để chọn video" style="padding: 10px 14px; font-size: 13px; white-space: nowrap; flex-shrink: 0;">📂 Duyệt file</button>
+                                </div>
+                            </div>
+
+                            <div class="form-group full-width" id="video-path-wrapper" style="display: none;">
+                                <label for="video-path-input">Đường dẫn video gốc tùy chọn (tuyệt đối)*</label>
+                                <input type="text" id="video-path-input" placeholder="Ví dụ: /Users/vqd2k6/Desktop/Project/store/DienBienPhu_20260525_143000.mp4">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="street-name-input">Tên đường (street_name)*</label>
+                                <input type="text" id="street-name-input" placeholder="Ví dụ: DienBienPhu" value="DienBienPhu">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="date-input">Ngày quay (YYYYMMDD)*</label>
+                                <input type="text" id="date-input" placeholder="YYYYMMDD" value="20260525">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="time-input">Giờ quay (HHMMSS)*</label>
+                                <input type="text" id="time-input" placeholder="HHMMSS" value="143000">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="lighting-select">Ánh sáng (lighting)*</label>
+                                <select id="lighting-select">
+                                    <option value="DAY" selected>DAY - Ngày sáng</option>
+                                    <option value="NIGHT">NIGHT - Đêm tối</option>
+                                    <option value="DUSK_DAWN">DUSK_DAWN - Nhập nhoạng</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="weather-select">Thời tiết (weather)*</label>
+                                <select id="weather-select">
+                                    <option value="SUNNY" selected>SUNNY - Khô ráo / Nắng</option>
+                                    <option value="RAINY">RAINY - Mưa / Đường ướt</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="direction-select">Hướng di chuyển (direction)*</label>
+                                <select id="direction-select">
+                                    <option value="TN" selected>TN - Tây Nam (Southwest)</option>
+                                    <option value="DB">DB - Đông Bắc (Northeast)</option>
+                                    <option value="D">D - Đông (East)</option>
+                                    <option value="T">T - Tây (West)</option>
+                                    <option value="N">N - Nam (South)</option>
+                                    <option value="B">B - Bắc (North)</option>
+                                    <option value="DN">DN - Đông Nam (Southeast)</option>
+                                    <option value="TB">TB - Tây Bắc (Northwest)</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="step-input">Chu kỳ lấy Frame (mỗi N frame)*</label>
+                                <input type="number" id="step-input" value="30" min="1" placeholder="Ví dụ: 30 frame (~1 giây)">
+                            </div>
+
+                            <div class="form-group full-width">
+                                <label for="output-dir-select">Thư mục xuất ảnh (Để trống để tự động phân phối theo Quota)</label>
+                                <div style="display: flex; gap: 8px; width: 100%; align-items: center;">
+                                    <select id="output-dir-select" style="flex: 1; min-width: 0; background-color: var(--bg-base); border: 1px solid var(--border-color); color: var(--text-main); padding: 10px 14px; border-radius: var(--radius-md); font-size: 13px; outline: none;">
+                                        <option value="">-- Tự động phân phối theo Quota --</option>
+                                    </select>
+                                    <button id="btn-browse-output-dir" class="btn btn-secondary" title="Duyệt máy tính để chọn thư mục" style="padding: 10px 14px; font-size: 13px; white-space: nowrap; flex-shrink: 0;">📂 Duyệt</button>
+                                </div>
+                                <input type="text" id="output-dir-input" placeholder="Nhập đường dẫn thủ công..." style="display: none; width: 100%; background-color: var(--bg-base); border: 1px solid var(--border-color); color: var(--text-main); padding: 10px 14px; border-radius: var(--radius-md); font-size: 13px; outline: none; margin-top: 4px;">
+                            </div>
+                        </div>
+
+                        <div class="extractor-actions">
+                            <button id="start-extract-btn" class="btn btn-primary btn-large">⚡ Bắt đầu trích xuất</button>
+                        </div>
+                    </div>
+
+                    <div class="extractor-output">
+                        <h3>Kết quả trích xuất</h3>
+                        <div id="extractor-status" class="status-panel">
+                            <div class="empty-state">Điền thông số và nhấn bắt đầu để thực hiện trích xuất.</div>
+                        </div>
+
+                        <div class="stats-panel card" style="margin-top: 20px; background-color: var(--bg-surface); border: 1px solid var(--border-color); padding: 16px; border-radius: var(--radius-md);">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                <h3 style="margin: 0; font-size: 16px; color: var(--text-main);">📊 Thống kê hướng/góc nhìn (metadata.csv)</h3>
+                                <button id="refresh-stats-btn" class="btn btn-secondary" style="padding: 4px 8px; font-size: 11px;">🔄 Cập nhật</button>
+                            </div>
+                            <div id="stats-content">
+                                <div class="empty-state">Đang tải dữ liệu metadata...</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+    
+    <!-- MODAL DUYỆT FILE HỆ THỐNG (WEB-BASED EXPLORER) -->
+    <div id="explorer-modal" class="modal-overlay hidden">
+        <div class="modal-content card">
+            <div class="modal-header">
+                <h3>📁 Duyệt thư mục & tệp tin cục bộ</h3>
+                <button id="close-explorer-btn" class="icon-btn" title="Đóng cửa sổ">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="path-breadcrumbs">
+                    <span class="path-label">Đang ở:</span>
+                    <span id="explorer-current-path">Đang tải...</span>
+                </div>
+                <div class="explorer-list-container">
+                    <ul id="explorer-list" class="explorer-list">
+                        <!-- Nạp động qua JS -->
+                    </ul>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="explorer-parent-btn" class="btn btn-secondary">⬆️ Thư mục cha</button>
+                <button id="explorer-select-btn" class="btn btn-success">✅ Xác nhận chọn</button>
+            </div>
+        </div>
+    </div>
+    
+    <script src="/static/app.js?v=2"></script>
+</body>
+</html>

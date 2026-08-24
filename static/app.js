@@ -95,6 +95,24 @@ const els = {
     refreshStatsBtn: document.getElementById('refresh-stats-btn'),
     statsContent: document.getElementById('stats-content'),
     
+    // Autolabel elements
+    autolabelDirSelect: document.getElementById('autolabel-dir-select'),
+    btnBrowseAutolabelDir: document.getElementById('btn-browse-autolabel-dir'),
+    autolabelDirInput: document.getElementById('autolabel-dir-input'),
+    autolabelModelSelect: document.getElementById('autolabel-model-select'),
+    autolabelTargetClass: document.getElementById('autolabel-target-class'),
+    autolabelConfRange: document.getElementById('autolabel-conf-range'),
+    autolabelConfVal: document.getElementById('autolabel-conf-val'),
+    autolabelIouRange: document.getElementById('autolabel-iou-range'),
+    autolabelIouVal: document.getElementById('autolabel-iou-val'),
+    autolabelModeSelect: document.getElementById('autolabel-mode-select'),
+    autolabelRecursiveCheck: document.getElementById('autolabel-recursive-check'),
+    startAutolabelBtn: document.getElementById('start-autolabel-btn'),
+    autolabelStatus: document.getElementById('autolabel-status'),
+    autolabelGalleryContainer: document.getElementById('autolabel-gallery-container'),
+    autolabelGalleryGrid: document.getElementById('autolabel-gallery-grid'),
+    galleryCounter: document.getElementById('gallery-counter'),
+    
     // Web explorer modal elements
     explorerModal: document.getElementById('explorer-modal'),
     closeExplorerBtn: document.getElementById('close-explorer-btn'),
@@ -114,9 +132,10 @@ window.addEventListener('DOMContentLoaded', async () => {
     setupCanvas();
     setupShortcuts();
     
-    // Tải danh sách thư mục & video từ server
+    // Tải danh sách thư mục, video & models từ server
     await fetchFolders();
     await fetchVideos();
+    await fetchModels();
     loadMetadataStats();
 });
 
@@ -150,10 +169,36 @@ async function fetchClasses() {
     }
 }
 
+// --- FETCH MODELS ---
+async function fetchModels() {
+    try {
+        const response = await fetch('/api/list_models');
+        const data = await response.json();
+        if (data.models && els.autolabelModelSelect) {
+            els.autolabelModelSelect.innerHTML = '';
+            data.models.forEach(m => {
+                const opt = document.createElement('option');
+                opt.value = m.name;
+                opt.textContent = `${m.name}${m.name === 'best_LMN.pt' ? ' (Mặc định)' : ''}`;
+                els.autolabelModelSelect.appendChild(opt);
+            });
+        }
+    } catch (err) {
+        console.error("Lỗi khi tải danh sách model:", err);
+    }
+}
+
 function renderClassSelector() {
     els.classSelectorList.innerHTML = '';
     state.classes.forEach(cls => {
         const color = state.classColors[cls.id % state.classColors.length];
+        
+        let shortcutKey = '';
+        if (cls.id >= 0 && cls.id <= 8) shortcutKey = `[${cls.id + 1}]`;
+        else if (cls.id === 9) shortcutKey = '[0]';
+        else if (cls.id === 10) shortcutKey = '[B]';
+        else if (cls.id === 12) shortcutKey = '[M]';
+        else if (cls.id === 13) shortcutKey = '[N]';
         
         const item = document.createElement('div');
         item.className = `class-item ${cls.id === state.selectedClassId ? 'selected' : ''}`;
@@ -162,7 +207,7 @@ function renderClassSelector() {
         item.innerHTML = `
             <span class="class-id" style="background-color: ${cls.id === state.selectedClassId ? color : 'rgba(255,255,255,0.1)'}">${cls.id + 1}</span>
             <div class="class-info">
-                <span class="class-name">${cls.name}</span>
+                <span class="class-name">${cls.name} ${shortcutKey ? `<span style="font-size:11px; opacity:0.75; font-weight:normal; margin-left:4px; color: var(--accent-light, #38bdf8);">${shortcutKey}</span>` : ''}</span>
                 <span class="class-label">${cls.label}</span>
             </div>
             <span class="class-color-indicator" style="background-color: ${color}"></span>
@@ -215,16 +260,39 @@ async function fetchFolders() {
         customOpt2.value = "CUSTOM";
         customOpt2.textContent = "✍️ Nhập đường dẫn thủ công...";
         els.outputDirSelect.appendChild(customOpt2);
+
+        // 3. Populate autolabelDirSelect for Auto-Labeling
+        if (els.autolabelDirSelect) {
+            els.autolabelDirSelect.innerHTML = '';
+            data.folders.forEach(folder => {
+                const opt = document.createElement('option');
+                opt.value = folder.abs_path;
+                opt.textContent = folder.name;
+                els.autolabelDirSelect.appendChild(opt);
+            });
+            const customOpt3 = document.createElement('option');
+            customOpt3.value = "CUSTOM";
+            customOpt3.textContent = "✍️ Nhập đường dẫn thủ công...";
+            els.autolabelDirSelect.appendChild(customOpt3);
+        }
         
         // Mặc định chọn thư mục đầu tiên cho gán nhãn
         const rawLake = data.folders.find(f => f.name.includes("01_raw_data_lake"));
         if (rawLake) {
             els.dirSelect.value = rawLake.abs_path;
             els.dirInput.value = rawLake.abs_path;
+            if (els.autolabelDirSelect) {
+                els.autolabelDirSelect.value = rawLake.abs_path;
+                els.autolabelDirInput.value = rawLake.abs_path;
+            }
             scanDirectory(rawLake.abs_path);
         } else if (data.folders.length > 0) {
             els.dirSelect.value = data.folders[0].abs_path;
             els.dirInput.value = data.folders[0].abs_path;
+            if (els.autolabelDirSelect) {
+                els.autolabelDirSelect.value = data.folders[0].abs_path;
+                els.autolabelDirInput.value = data.folders[0].abs_path;
+            }
             scanDirectory(data.folders[0].abs_path);
         }
     } catch (err) {
@@ -913,6 +981,31 @@ function setupEventListeners() {
         }
     });
 
+    // Xử lý thay đổi Dropdown Thư mục gán nhãn tự động (Auto-Label)
+    if (els.autolabelDirSelect) {
+        els.autolabelDirSelect.addEventListener('change', () => {
+            if (els.autolabelDirSelect.value === "CUSTOM") {
+                els.autolabelDirInput.style.display = "block";
+                els.autolabelDirInput.value = "";
+            } else {
+                els.autolabelDirInput.style.display = "none";
+                els.autolabelDirInput.value = els.autolabelDirSelect.value;
+            }
+        });
+    }
+
+    // Slider conf & iou updates
+    if (els.autolabelConfRange) {
+        els.autolabelConfRange.addEventListener('input', () => {
+            els.autolabelConfVal.textContent = els.autolabelConfRange.value;
+        });
+    }
+    if (els.autolabelIouRange) {
+        els.autolabelIouRange.addEventListener('input', () => {
+            els.autolabelIouVal.textContent = els.autolabelIouRange.value;
+        });
+    }
+
     // Sự kiện khi nhấn Duyệt thư mục ảnh cục bộ (Mở Web Explorer)
     els.btnBrowseDir.addEventListener('click', () => {
         openExplorer('dir');
@@ -927,6 +1020,13 @@ function setupEventListeners() {
     els.btnBrowseOutputDir.addEventListener('click', () => {
         openExplorer('output_dir');
     });
+
+    // Sự kiện khi nhấn Duyệt thư mục gán nhãn tự động (Mở Web Explorer)
+    if (els.btnBrowseAutolabelDir) {
+        els.btnBrowseAutolabelDir.addEventListener('click', () => {
+            openExplorer('autolabel_dir');
+        });
+    }
 
     // Sự kiện cho cửa sổ duyệt file
     els.closeExplorerBtn.addEventListener('click', closeExplorer);
@@ -973,6 +1073,10 @@ function setupEventListeners() {
     els.btnToggleBBox.addEventListener('click', toggleBBoxSelectMode);
     els.startExtractBtn.addEventListener('click', startFrameExtraction);
     els.refreshStatsBtn.addEventListener('click', loadMetadataStats);
+    
+    if (els.startAutolabelBtn) {
+        els.startAutolabelBtn.addEventListener('click', startAutoLabeling);
+    }
 }
 
 function setupShortcuts() {
@@ -1004,6 +1108,15 @@ function setupShortcuts() {
         }
         
         switch (key) {
+            case 'm': // Phím M: Xe máy (Xe_13, class_id 12)
+                selectClass(12);
+                break;
+            case 'n': // Phím N: Xe đạp (Xe_14, class_id 13)
+                selectClass(13);
+                break;
+            case 'b': // Phím B: Xe container số 11 (Xe_11, class_id 10)
+                selectClass(10);
+                break;
             case 'a': // Phím A: Lùi ảnh
                 if (state.currentImageIndex > 0) loadImage(state.currentImageIndex - 1);
                 break;
@@ -1131,7 +1244,7 @@ function confirmExplorerSelection() {
     
     // Nếu chọn thư mục nhưng người dùng không click vào item nào cụ thể, 
     // ta lấy chính thư mục hiện tại đang hiển thị
-    if ((state.explorer.targetField === 'dir' || state.explorer.targetField === 'output_dir') && !finalPath) {
+    if ((state.explorer.targetField === 'dir' || state.explorer.targetField === 'output_dir' || state.explorer.targetField === 'autolabel_dir') && !finalPath) {
         finalPath = state.explorer.currentPath;
     }
     
@@ -1149,6 +1262,10 @@ function confirmExplorerSelection() {
         els.outputDirSelect.value = "CUSTOM";
         els.outputDirInput.style.display = "block";
         els.outputDirInput.value = finalPath;
+    } else if (state.explorer.targetField === 'autolabel_dir') {
+        els.autolabelDirSelect.value = "CUSTOM";
+        els.autolabelDirInput.style.display = "block";
+        els.autolabelDirInput.value = finalPath;
     } else {
         // Kiểm tra xem có chọn nhầm thư mục cho tệp video không
         if (state.explorer.selectedIsDir) {
@@ -1281,4 +1398,165 @@ async function loadMetadataStats() {
         els.statsContent.innerHTML = `<div class="status-line status-error">❌ Lỗi kết nối stats API</div>`;
     }
 }
+
+// --- AUTO LABEL MOTORBIKES ---
+async function startAutoLabeling() {
+    let targetDir = els.autolabelDirSelect.value;
+    if (targetDir === 'CUSTOM' || !targetDir) {
+        targetDir = els.autolabelDirInput.value.trim();
+    }
+    if (!targetDir) {
+        alert("Vui lòng chọn hoặc nhập đường dẫn thư mục chứa ảnh!");
+        return;
+    }
+    
+    const modelName = els.autolabelModelSelect.value || 'best_LMN.pt';
+    const targetClassVal = els.autolabelTargetClass.value;
+    const targetClasses = targetClassVal === 'all' ? [] : [parseInt(targetClassVal)];
+    const conf = parseFloat(els.autolabelConfRange.value);
+    const iou = parseFloat(els.autolabelIouRange.value);
+    const mode = els.autolabelModeSelect.value;
+    const recursive = els.autolabelRecursiveCheck.checked;
+    
+    els.startAutolabelBtn.disabled = true;
+    els.startAutolabelBtn.textContent = '⌛ Đang chạy mô hình tự động gán nhãn...';
+    
+    els.autolabelStatus.innerHTML = `
+        <div class="status-line status-info">
+            ⏳ Đang tiến hành quét và chạy mô hình YOLO gán nhãn cho các ảnh trong thư mục...
+            <div class="progress-bar-container">
+                <div class="progress-bar-fill" style="width: 100%;"></div>
+            </div>
+        </div>
+    `;
+    
+    try {
+        const response = await fetch('/api/auto_label_folder', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                directory: targetDir,
+                model_name: modelName,
+                target_classes: targetClasses,
+                conf: conf,
+                iou: iou,
+                mode: mode,
+                recursive: recursive
+            })
+        });
+        
+        const res = await response.json();
+        
+        if (res.error) {
+            els.autolabelStatus.innerHTML = `<div class="status-line status-error">❌ ${res.error}</div>`;
+            return;
+        }
+        
+        els.autolabelStatus.innerHTML = `
+            <div class="status-line status-success" style="padding: 16px; border-radius: var(--radius-md); background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3);">
+                <h4 style="margin: 0 0 8px 0; color: #10b981; font-size: 16px;">✅ Gán nhãn tự động hoàn tất thành công!</h4>
+                <ul style="margin-left: 20px; font-size: 13px; color: var(--text-main); line-height: 1.6;">
+                    <li><strong>Tổng số ảnh quét được:</strong> ${res.total_images} ảnh</li>
+                    <li><strong>Số ảnh đã xử lý:</strong> ${res.processed_images} ảnh</li>
+                    <li><strong>Số ảnh đã bỏ qua (đã có nhãn):</strong> ${res.skipped_images} ảnh</li>
+                    <li><strong>Số xe máy/xe điện nhận diện được:</strong> <span style="color: #f43f5e; font-weight: bold; font-size: 14px;">${res.total_motorbikes}</span> xe</li>
+                    <li><strong>Số file nhãn (.txt) đã lưu:</strong> ${res.labels_saved} file</li>
+                </ul>
+            </div>
+        `;
+        
+        if (res.previews && res.previews.length > 0) {
+            els.autolabelGalleryContainer.classList.remove('hidden');
+            els.galleryCounter.textContent = `${res.previews.length} ảnh xem trước`;
+            renderAutoLabelPreviews(res.previews, targetDir);
+        } else {
+            els.autolabelGalleryContainer.classList.add('hidden');
+        }
+    } catch (err) {
+        console.error("Lỗi gán nhãn tự động:", err);
+        els.autolabelStatus.innerHTML = `<div class="status-line status-error">❌ Lỗi kết nối hệ thống: ${err.message}</div>`;
+    } finally {
+        els.startAutolabelBtn.disabled = false;
+        els.startAutolabelBtn.textContent = '🚀 Bắt đầu Tự động Gán Nhãn Xe Máy';
+    }
+}
+
+function renderAutoLabelPreviews(previews, targetDir) {
+    els.autolabelGalleryGrid.innerHTML = '';
+    
+    previews.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'preview-card';
+        
+        const canvasWrapper = document.createElement('div');
+        canvasWrapper.className = 'preview-card-canvas-wrapper';
+        
+        const canvas = document.createElement('canvas');
+        canvasWrapper.appendChild(canvas);
+        
+        const info = document.createElement('div');
+        info.className = 'preview-card-info';
+        info.innerHTML = `
+            <div class="preview-card-title" title="${item.name}">${item.name}</div>
+            <div class="preview-card-meta">
+                <span class="preview-badge-mb">🛵 ${item.motorbike_count} Xe máy</span>
+                <span>📦 ${item.total_boxes} BBox</span>
+            </div>
+        `;
+        
+        card.appendChild(canvasWrapper);
+        card.appendChild(info);
+        
+        // Load image into canvas thumbnail
+        const img = new Image();
+        img.src = `/api/get_image?path=${encodeURIComponent(item.abs_path)}`;
+        img.onload = () => {
+            const aspect = img.naturalWidth / img.naturalHeight;
+            canvas.width = 220;
+            canvas.height = 220 / aspect;
+            
+            const cCtx = canvas.getContext('2d');
+            cCtx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            
+            // Draw BBoxes
+            item.annotations.forEach(ann => {
+                const color = state.classColors[ann.class_id % state.classColors.length] || '#f43f5e';
+                const w = ann.width * canvas.width;
+                const h = ann.height * canvas.height;
+                const x = (ann.x_center - ann.width / 2) * canvas.width;
+                const y = (ann.y_center - ann.height / 2) * canvas.height;
+                
+                cCtx.strokeStyle = color;
+                cCtx.lineWidth = 1.5;
+                cCtx.strokeRect(x, y, w, h);
+            });
+        };
+        
+        // Click thumbnail -> Switch to Tab 1 and load image
+        card.addEventListener('click', async () => {
+            // Switch tab
+            els.tabs.forEach(t => t.classList.remove('active'));
+            els.tabContents.forEach(tc => tc.classList.remove('active'));
+            
+            const tabBtn1 = document.querySelector('.tab-btn[data-tab="labeling-tab"]');
+            if (tabBtn1) tabBtn1.classList.add('active');
+            const tabContent1 = document.getElementById('labeling-tab');
+            if (tabContent1) tabContent1.classList.add('active');
+            
+            // Set directory input and scan
+            els.dirSelect.value = "CUSTOM";
+            els.dirInput.style.display = "block";
+            els.dirInput.value = targetDir;
+            await scanDirectory(targetDir);
+            
+            const targetIdx = state.images.findIndex(i => i.abs_path === item.abs_path);
+            if (targetIdx !== -1) {
+                loadImage(targetIdx);
+            }
+        });
+        
+        els.autolabelGalleryGrid.appendChild(card);
+    });
+}
+
 

@@ -848,3 +848,137 @@ kbd {
     padding-top: 16px;
 }
 
+/* Tab 3: Auto-Label Motorbikes */
+.autolabel-layout {
+    display: grid;
+    grid-template-columns: 420px 1fr;
+    gap: 24px;
+    height: 100%;
+    overflow-y: auto;
+    padding: 24px;
+}
+
+@media (max-width: 1024px) {
+    .autolabel-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+.autolabel-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.autolabel-form h2 {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.autolabel-actions {
+    margin-top: 8px;
+}
+
+.autolabel-results {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow-y: auto;
+}
+
+.autolabel-gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 16px;
+    max-height: 520px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.preview-card {
+    background-color: var(--bg-base);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    cursor: pointer;
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+.preview-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--primary);
+    box-shadow: 0 8px 20px rgba(99, 102, 241, 0.25);
+}
+
+.preview-card-canvas-wrapper {
+    position: relative;
+    width: 100%;
+    height: 160px;
+    background-color: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.preview-card canvas {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.preview-card-info {
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    background: var(--bg-surface);
+}
+
+.preview-card-title {
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-main);
+}
+
+.preview-card-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.preview-badge-mb {
+    background-color: rgba(244, 63, 94, 0.2);
+    color: #f43f5e;
+    border: 1px solid rgba(244, 63, 94, 0.4);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 600;
+}
+
+.progress-bar-container {
+    width: 100%;
+    background-color: var(--bg-base);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    height: 10px;
+    margin-top: 12px;
+    border: 1px solid var(--border-color);
+}
+
+.progress-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #6366f1, #10b981);
+    width: 0%;
+    transition: width 0.3s ease;
+}
+
+

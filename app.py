@@ -295,14 +295,23 @@ def run_model():
     img_path = data.get('image_path', '')
     if not img_path or not os.path.exists(img_path):
         return jsonify({"error": "Đường dẫn ảnh không hợp lệ"}), 400
-    # Lazy load model, cache on app object
-    if not hasattr(app, '_model'):
-        # Load YOLO model with safe globals registered above
-        app._model = YOLO(os.path.join(BASE_DIR, "best_v3.pt"))
-    model = app._model
+    model_name = data.get('model_name', 'best_DT7_HL2.pt')
+    model_path = os.path.join(BASE_DIR, model_name) if not os.path.isabs(model_name) else model_name
+    if not os.path.exists(model_path):
+        model_path = os.path.join(BASE_DIR, "best_DT7_HL2.pt")
+        
+    try:
+        if not hasattr(app, '_models'):
+            app._models = {}
+        if model_path not in app._models:
+            app._models[model_path] = YOLO(model_path)
+        model = app._models[model_path]
+    except Exception as e:
+        return jsonify({"error": f"Lỗi nạp mô hình: {str(e)}"}), 500
+        
     # Read optional thresholds from request (default 0.25 confidence, 0.45 iou)
-    conf_thr = data.get('conf', 0.25)
-    iou_thr = data.get('iou', 0.45)
+    conf_thr = float(data.get('conf', 0.25))
+    iou_thr = float(data.get('iou', 0.45))
     try:
         results = model(img_path, imgsz=640, conf=conf_thr, iou=iou_thr, save=False)
         annotations = []
@@ -324,6 +333,183 @@ def run_model():
         return jsonify({"annotations": annotations})
     except Exception as e:
         return jsonify({"error": f"Lỗi chạy mô hình: {str(e)}"}), 500
+
+# API liệt kê các file model YOLO (.pt) có sẵn trong dự án
+@app.route('/api/list_models', methods=['GET'])
+def list_models():
+    models = []
+    supported_exts = ('.pt', '.pth', '.onnx')
+    for file in os.listdir(BASE_DIR):
+        if file.lower().endswith(supported_exts):
+            models.append({
+                "name": file,
+                "path": os.path.join(BASE_DIR, file)
+            })
+    models.sort(key=lambda x: (0 if x["name"] == "best_LMN.pt" else 1, x["name"].lower()))
+    return jsonify({"models": models})
+
+# API tự động nhận diện xe máy & gán nhãn cho toàn bộ ảnh trong thư mục
+@app.route('/api/auto_label_folder', methods=['POST'])
+def auto_label_folder():
+    data = request.json or {}
+    target_dir = data.get('directory', '')
+    model_name = data.get('model_name', 'best_LMN.pt')
+    target_classes = data.get('target_classes', [12]) # Default 12 (Xe máy/Xe điện - Xe_13)
+    conf_thr = float(data.get('conf', 0.25))
+    iou_thr = float(data.get('iou', 0.45))
+    mode = data.get('mode', 'merge') # 'merge', 'overwrite', 'skip_existing'
+    recursive = data.get('recursive', True)
+    
+    if not target_dir or not os.path.exists(target_dir):
+        return jsonify({"error": f"Thư mục không tồn tại: {target_dir}"}), 400
+        
+    model_path = os.path.join(BASE_DIR, model_name) if not os.path.isabs(model_name) else model_name
+    if not os.path.exists(model_path):
+        model_path = os.path.join(BASE_DIR, "best_LMN.pt")
+        
+    try:
+        if not hasattr(app, '_models'):
+            app._models = {}
+        if model_path not in app._models:
+            app._models[model_path] = YOLO(model_path)
+        model = app._models[model_path]
+    except Exception as e:
+        return jsonify({"error": f"Không thể nạp mô hình YOLO ({os.path.basename(model_path)}): {str(e)}"}), 500
+        
+    supported_extensions = ('.jpg', '.jpeg', '.png', '.bmp')
+    image_paths = []
+    
+    if recursive:
+        for root, _, files in os.walk(target_dir):
+            for f in files:
+                if f.lower().endswith(supported_extensions):
+                    image_paths.append(os.path.join(root, f))
+    else:
+        for f in os.listdir(target_dir):
+            if f.lower().endswith(supported_extensions):
+                image_paths.append(os.path.join(target_dir, f))
+                
+    image_paths.sort()
+    
+    total_images = len(image_paths)
+    processed_images = 0
+    total_detected_motorbikes = 0
+    total_saved_labels = 0
+    skipped_images = 0
+    previews = []
+    
+    for img_path in image_paths:
+        base_no_ext, _ = os.path.splitext(img_path)
+        txt_path_same = base_no_ext + ".txt"
+        txt_path_parallel = img_path.replace('/images/', '/labels/').rsplit('.', 1)[0] + ".txt" if '/images/' in img_path else None
+        
+        target_txt = txt_path_parallel if txt_path_parallel else txt_path_same
+        has_existing_txt = os.path.exists(target_txt) or os.path.exists(txt_path_same)
+        
+        if mode == 'skip_existing' and has_existing_txt:
+            skipped_images += 1
+            continue
+            
+        existing_anns = []
+        if mode == 'merge' and has_existing_txt:
+            txt_to_read = target_txt if os.path.exists(target_txt) else txt_path_same
+            try:
+                with open(txt_to_read, 'r', encoding='utf-8') as f:
+                    for line in f:
+                        parts = line.strip().split()
+                        if len(parts) >= 5:
+                            existing_anns.append({
+                                "class_id": int(parts[0]),
+                                "x_center": float(parts[1]),
+                                "y_center": float(parts[2]),
+                                "width": float(parts[3]),
+                                "height": float(parts[4])
+                            })
+            except Exception:
+                pass
+                
+        # Run inference
+        try:
+            results = model(img_path, imgsz=640, conf=conf_thr, iou=iou_thr, save=False)
+            new_anns = []
+            m_count = 0
+            for r in results:
+                if r.boxes is None or len(r.boxes) == 0:
+                    continue
+                boxes_xywhn = r.boxes.xywhn.cpu().numpy()
+                classes = r.boxes.cls.cpu().numpy()
+                for box, cls_id in zip(boxes_xywhn, classes):
+                    cls_id_int = int(cls_id)
+                    if target_classes and len(target_classes) > 0 and cls_id_int not in target_classes:
+                        continue
+                    x_center, y_center, w, h = box
+                    new_ann = {
+                        "class_id": cls_id_int,
+                        "x_center": float(x_center),
+                        "y_center": float(y_center),
+                        "width": float(w),
+                        "height": float(h)
+                    }
+                    new_anns.append(new_ann)
+                    if cls_id_int == 12: # Xe máy/Xe điện (Xe_13)
+                        m_count += 1
+                        
+            total_detected_motorbikes += m_count
+            
+            # Combine annotations if mode is merge
+            if mode == 'merge':
+                # Avoid exact duplicate boxes
+                final_anns = list(existing_anns)
+                for n_ann in new_anns:
+                    is_dup = False
+                    for e_ann in existing_anns:
+                        if e_ann["class_id"] == n_ann["class_id"] and \
+                           abs(e_ann["x_center"] - n_ann["x_center"]) < 0.01 and \
+                           abs(e_ann["y_center"] - n_ann["y_center"]) < 0.01 and \
+                           abs(e_ann["width"] - n_ann["width"]) < 0.01 and \
+                           abs(e_ann["height"] - n_ann["height"]) < 0.01:
+                            is_dup = True
+                            break
+                    if not is_dup:
+                        final_anns.append(n_ann)
+            else:
+                final_anns = new_anns
+                
+            # Save to txt file
+            if '/images/' in img_path:
+                label_dir = os.path.dirname(target_txt)
+                os.makedirs(label_dir, exist_ok=True)
+                
+            with open(target_txt, 'w', encoding='utf-8') as f:
+                for ann in final_anns:
+                    f.write(f"{ann['class_id']} {ann['x_center']:.6f} {ann['y_center']:.6f} {ann['width']:.6f} {ann['height']:.6f}\n")
+                    
+            total_saved_labels += 1
+            processed_images += 1
+            
+            if len(previews) < 100:
+                rel_p = os.path.relpath(img_path, target_dir)
+                previews.append({
+                    "name": os.path.basename(img_path),
+                    "abs_path": img_path,
+                    "rel_path": rel_p,
+                    "motorbike_count": m_count,
+                    "total_boxes": len(final_anns),
+                    "annotations": final_anns
+                })
+        except Exception as e:
+            print(f"Lỗi gán nhãn {img_path}: {e}")
+            
+    return jsonify({
+        "success": True,
+        "total_images": total_images,
+        "processed_images": processed_images,
+        "skipped_images": skipped_images,
+        "total_motorbikes": total_detected_motorbikes,
+        "labels_saved": total_saved_labels,
+        "previews": previews
+    })
+
 # API trích xuất frame từ video
 @app.route('/api/extract_frames', methods=['POST'])
 def extract_frames():
@@ -557,5 +743,5 @@ def get_image_metadata():
     return jsonify({"found": False, "metadata": None})
 
 if __name__ == '__main__':
-    # Chạy trên localhost cổng 5050 bảo mật hoàn toàn offline (tránh trùng cổng 5000 của AirPlay trên macOS)
-    app.run(host='127.0.0.1', port=5050, debug=True)
+    # Chạy trên localhost cổng 5051 bảo mật hoàn toàn offline (tránh trùng cổng 5000 của AirPlay trên macOS)
+    app.run(host='127.0.0.1', port=5052, debug=True)

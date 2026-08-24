@@ -22,6 +22,7 @@
             <nav class="nav-tabs">
                 <button class="tab-btn active" data-tab="labeling-tab">✏️ Gán nhãn & Cắt ảnh</button>
                 <button class="tab-btn" data-tab="extractor-tab">📹 Trích xuất Frame Video</button>
+                <button class="tab-btn" data-tab="autolabel-tab">🛵 Auto-Label Xe máy</button>
             </nav>
         </header>
 
@@ -89,11 +90,14 @@
                                 <strong>Phím tắt nhanh:</strong>
                                 <span><kbd>A</kbd> / <kbd>D</kbd>: Trước/Sau</span>
                                 <span><kbd>S</kbd>: Lưu nhãn</span>
-                                <span><kbd>C</kbd>: Cắt ảnh (Crop vùng vẽ)</span>
-                                <span><kbd>Q</kbd>: Bật/Tắt Chọn BBox</span>
+                                <span><kbd>C</kbd>: Cắt ảnh</span>
+                                <span><kbd>Q</kbd>: Chọn BBox</span>
                                 <span><kbd>X</kbd>: Ẩn/Hiện nhãn</span>
-                                <span><kbd>Del</kbd> / <kbd>Backspace</kbd>: Xóa BBox đang chọn</span>
-                                <span><kbd>1</kbd> - <kbd>6</kbd>: Chọn nhanh class</span>
+                                <span><kbd>Del</kbd>: Xóa BBox</span>
+                                <span><kbd>1</kbd>-<kbd>0</kbd>: Class 1-10</span>
+                                <span><kbd>M</kbd>: Xe máy (13)</span>
+                                <span><kbd>N</kbd>: Xe đạp (14)</span>
+                                <span><kbd>B</kbd>: Container (11)</span>
                             </div>
                         </div>
                     </div>
@@ -230,6 +234,95 @@
                             </div>
                             <div id="stats-content">
                                 <div class="empty-state">Đang tải dữ liệu metadata...</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 3: AUTO-LABEL MOTORBIKES -->
+            <section id="autolabel-tab" class="tab-content">
+                <div class="autolabel-layout card">
+                    <div class="autolabel-form">
+                        <h2>🛵 Tự động Gán nhãn Xe máy (Auto-Label Motorbikes)</h2>
+                        <p class="section-desc">Quét thư mục chỉ định, chạy mô hình YOLO tự động nhận diện xe máy, vẽ BBox và tạo/cập nhật file nhãn (.txt) chuẩn YOLO.</p>
+                        
+                        <div class="form-grid">
+                            <div class="form-group full-width">
+                                <label for="autolabel-dir-select">Chọn thư mục ảnh trong store/</label>
+                                <div style="display: flex; gap: 8px; width: 100%; align-items: center;">
+                                    <select id="autolabel-dir-select" style="flex: 1; min-width: 0; background-color: var(--bg-base); border: 1px solid var(--border-color); color: var(--text-main); padding: 10px 14px; border-radius: var(--radius-md); font-size: 13px; outline: none;">
+                                        <option value="">-- Tải danh sách... --</option>
+                                    </select>
+                                    <button id="btn-browse-autolabel-dir" class="btn btn-secondary" title="Duyệt máy tính để chọn thư mục" style="padding: 10px 14px; font-size: 13px; white-space: nowrap; flex-shrink: 0;">📂 Duyệt</button>
+                                </div>
+                                <input type="text" id="autolabel-dir-input" placeholder="Nhập đường dẫn thư mục tùy chỉnh..." style="display: none; width: 100%; background-color: var(--bg-base); border: 1px solid var(--border-color); color: var(--text-main); padding: 10px 14px; border-radius: var(--radius-md); font-size: 13px; outline: none; margin-top: 4px;">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="autolabel-model-select">Chọn Mô hình YOLO (.pt)</label>
+                                <select id="autolabel-model-select">
+                                    <option value="best_LMN.pt">best_LMN.pt (Mặc định)</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="autolabel-target-class">Đối tượng cần gán nhãn</label>
+                                <select id="autolabel-target-class">
+                                    <option value="12" selected>🛵 Chỉ Xe máy / Xe điện (Class 12)</option>
+                                    <option value="all">🌐 Tất cả các lớp (All classes)</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="autolabel-conf-range">Ngưỡng tin cậy (Confidence threshold)</label>
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <input type="range" id="autolabel-conf-range" min="0.05" max="0.95" step="0.05" value="0.25" style="flex: 1;">
+                                    <span id="autolabel-conf-val" style="font-weight: 600; width: 40px;">0.25</span>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="autolabel-iou-range">Ngưỡng IoU (NMS threshold)</label>
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <input type="range" id="autolabel-iou-range" min="0.05" max="0.95" step="0.05" value="0.45" style="flex: 1;">
+                                    <span id="autolabel-iou-val" style="font-weight: 600; width: 40px;">0.45</span>
+                                </div>
+                            </div>
+
+                            <div class="form-group full-width">
+                                <label for="autolabel-mode-select">Chế độ lưu file nhãn (.txt)</label>
+                                <select id="autolabel-mode-select">
+                                    <option value="merge" selected>➕ Bổ sung / Merge (Giữ BBox cũ, thêm BBox Xe máy mới - Khuyên dùng)</option>
+                                    <option value="overwrite">✍️ Ghi đè toàn bộ (Tạo lại file .txt mới chỉ có xe máy)</option>
+                                    <option value="skip_existing">⏭️ Chỉ gán nhãn cho ảnh CHƯA có file .txt (Bỏ qua ảnh đã gán)</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group full-width" style="flex-direction: row; align-items: center; gap: 8px;">
+                                <input type="checkbox" id="autolabel-recursive-check" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
+                                <label for="autolabel-recursive-check" style="cursor: pointer; user-select: none;">Duyệt đệ quy tất cả các thư mục con trong thư mục đã chọn</label>
+                            </div>
+                        </div>
+
+                        <div class="autolabel-actions">
+                            <button id="start-autolabel-btn" class="btn btn-primary btn-large">🚀 Bắt đầu Tự động Gán Nhãn Xe Máy</button>
+                        </div>
+                    </div>
+
+                    <div class="autolabel-results">
+                        <h3>Kết quả Gán nhãn</h3>
+                        <div id="autolabel-status" class="status-panel">
+                            <div class="empty-state">Chọn thư mục và nhấn nút bắt đầu để tự động nhận diện & gán nhãn xe máy.</div>
+                        </div>
+
+                        <div id="autolabel-gallery-container" class="gallery-container card hidden" style="margin-top: 20px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                <h3 style="margin: 0; font-size: 16px; color: var(--text-main);">📸 Thư viện kết quả xem trước (Bấm vào ảnh để chỉnh sửa ở Tab 1)</h3>
+                                <span id="gallery-counter" class="badge" style="background: var(--primary); color: white; padding: 4px 8px; border-radius: 12px; font-size: 12px;">0 ảnh</span>
+                            </div>
+                            <div id="autolabel-gallery-grid" class="autolabel-gallery-grid">
+                                <!-- Cards với Canvas previews được chèn qua JS -->
                             </div>
                         </div>
                     </div>
